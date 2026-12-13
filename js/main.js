@@ -55,7 +55,13 @@ function readCfg() {
 const cv = $('cv');
 let gt = null;
 try { gt = new GLTracer(cv); }
-catch (e) { $('glMsg').hidden = false; $('glMsg').textContent = 'WebGL2 dengan tekstur float tidak tersedia di perangkat ini (' + e.message + '). Perhitungan dosis memakai CPU dan lebih lambat; gambar ruangan tidak ditampilkan.'; }
+catch (e) { $('glMsg').hidden = false; $('glMsg').textContent = 'WebGL2 dengan tekstur float tidak tersedia di perangkat ini (' + e.message + '). Perhitungan dosis memakai CPU dan lebih lambat. Gambar di atas sudah dihitung sebelumnya untuk contoh bawaan (15 Desember pukul 15:00) dan tidak ikut berubah.'; useStill(); }
+
+// Without a usable GPU, show the offline CPU renders of the default case instead of an empty canvas.
+function useStill() {
+  cv.hidden = true; $('still').hidden = false;
+  document.querySelector('.timebar').hidden = true; $('spp').textContent = '160 sampel/piksel, CPU';
+}
 
 // The GPU result is only used after it reproduces known answers on this very device.
 let selfCheck = null;
@@ -79,7 +85,8 @@ if (gt) {
   try { selfCheck = gpuSelfCheck(); } catch (e) { selfCheck = { ok: false, lines: ['Galat: ' + e.message] }; }
   if (!selfCheck.ok) {
     gt = null; $('glMsg').hidden = false;
-    $('glMsg').textContent = 'GPU perangkat ini tidak lolos uji mandiri (' + selfCheck.lines.join('; ') + '). Perhitungan memakai CPU.';
+    $('glMsg').textContent = 'GPU perangkat ini tidak lolos uji mandiri (' + selfCheck.lines.join('; ') + '). Perhitungan memakai CPU. Gambar di atas sudah dihitung sebelumnya untuk contoh bawaan.';
+    useStill();
   }
 }
 window.__selfCheck = selfCheck;
@@ -121,6 +128,7 @@ function frame() {
 for (const b of document.querySelectorAll('.seg')) b.addEventListener('click', () => {
   view = +b.dataset.view; document.querySelectorAll('.seg').forEach(x => x.classList.toggle('on', x === b));
   if (gt) gt.display({ exposure, view, uvMax, marks: [sc.sensors.kantong.pos, sc.sensors.spuit.pos] });
+  else $('still').src = view ? 'docs/render_uv.png' : 'docs/render_visible.png';
 });
 $('form').addEventListener('input', e => { if (e.target.closest('fieldset') && !['kLoss', 'kDose', 'kBasis', 'covBag', 'covSyr'].includes(e.target.id)) refreshView(); });
 $('tView').addEventListener('input', refreshView);

@@ -23,6 +23,7 @@
       <span id="spp" class="mono small">0 sampel/piksel</span>
     </div>
     <canvas id="cv" width="960" height="600" aria-label="Render ruang rawat"></canvas>
+    <img id="still" src="docs/render_visible.png" width="960" height="600" alt="Render ruang rawat yang sudah dihitung sebelumnya, 15 Desember pukul 15:00" hidden>
     <div class="timebar">
       <label for="tView">Jam yang ditampilkan</label>
       <input id="tView" type="range" min="0" max="96" value="28" step="1">
@@ -108,7 +109,7 @@
   <section class="about">
     <h2>Cara kerjanya</h2>
     <ol>
-      <li><b>Matahari.</b> Posisi dihitung dengan algoritma NOAA/Meeus (galat terhadap NREL SPA di bawah 0,02°).</li>
+      <li><b>Matahari.</b> Posisi dihitung dengan algoritma NOAA/Meeus (galat terhadap NREL SPA di bawah 0,05°).</li>
       <li><b>Langit.</b> Spektrum langsung dan baur dari model SPCTRL2 (Bird dan Riordan, 1986), sebaran arahnya dari langit cerah standar CIE tipe 12. Kaca dihitung dengan transmisi spektral dan Fresnel menurut sudut datang.</li>
       <li><b>Ruangan.</b> Path tracer spektral 12 pita di GPU (WebGL2): sampling langsung ke lampu dan matahari, pantulan difus berpola cosinus, russian roulette. Pantulan cat putih rendah di UV, jadi UV yang sampai ke obat hampir seluruhnya datang lurus dari jendela.</li>
       <li><b>Dosis.</b> Yang diukur adalah iradiansi skalar (cahaya dari segala arah ke wadah berbentuk bola kecil), dikali transmisi wadah, lalu dijumlahkan sepanjang infus.</li>
