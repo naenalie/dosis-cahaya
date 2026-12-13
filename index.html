@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dosis Cahaya: berapa banyak cahaya yang mengenai obat infus di ruang rawat</title>
+<meta name="description" content="Simulasi path tracing spektral di browser untuk menghitung dosis cahaya tampak dan UV yang diterima kantong infus dan spuit selama pemberian obat, dibandingkan dengan dosis uji ICH Q1B.">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+  <h1>Dosis Cahaya</h1>
+  <p class="lede">Berapa banyak cahaya, termasuk UV dari jendela, yang mengenai kantong infus dan spuit selama obat masuk? Ruang rawat di bawah ini dirender dengan path tracing spektral 12 pita (300 sampai 700 nm), lalu dosisnya dijumlahkan per 15 menit dan dibandingkan dengan dosis uji fotostabilitas ICH Q1B.</p>
+</header>
+
+<main class="grid">
+  <section class="view">
+    <div class="viewbar">
+      <span class="label">Tampilan</span>
+      <button type="button" class="seg on" data-view="0">Cahaya tampak</button>
+      <button type="button" class="seg" data-view="1">Sinar UV (320 sampai 400 nm)</button>
+      <span class="spacer"></span>
+      <span id="spp" class="mono small">0 sampel/piksel</span>
+    </div>
+    <canvas id="cv" width="960" height="600" aria-label="Render ruang rawat"></canvas>
+    <div class="timebar">
+      <label for="tView">Jam yang ditampilkan</label>
+      <input id="tView" type="range" min="0" max="96" value="28" step="1">
+      <output id="tViewOut" class="mono">15 Des 15:00</output>
+    </div>
+    <p class="legend"><i class="dot bag"></i> titik ukur kantong infus <i class="dot syr"></i> titik ukur spuit di syringe pump. Seret gambar untuk melihat ke arah lain.</p>
+    <p id="glMsg" class="warn" hidden></p>
+  </section>
+
+  <form class="panel" id="form" autocomplete="off">
+    <fieldset>
+      <legend>Tempat dan waktu</legend>
+      <label>Kota <select id="kota"></select></label>
+      <div class="row">
+        <label>Lintang <input id="lat" type="number" step="0.01"></label>
+        <label>Bujur <input id="lon" type="number" step="0.01"></label>
+        <label>Zona (UTC+) <input id="tz" type="number" step="1" min="-12" max="14"></label>
+      </div>
+      <div class="row">
+        <label>Mulai infus <input id="tgl" type="date"></label>
+        <label>Jam <input id="jam" type="time"></label>
+        <label>Lama (jam) <input id="lama" type="number" min="1" max="96" step="1"></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Ruangan</legend>
+      <div class="row">
+        <label>Jendela menghadap <select id="arah"></select></label>
+        <label>Langit <select id="aod"><option value="bersih">Cerah, udara bersih</option><option value="berkabut">Cerah, udara berkabut/polusi</option></select></label>
+      </div>
+      <div class="row">
+        <label>Kaca <select id="kaca"></select></label>
+        <label>Gorden <select id="gorden"></select></label>
+      </div>
+      <label>Jarak tiang infus dari dinding jendela <output id="jarakOut" class="mono"></output>
+        <input id="jarak" type="range" min="0.9" max="5.2" step="0.1"></label>
+    </fieldset>
+    <fieldset>
+      <legend>Lampu ruangan</legend>
+      <div class="row">
+        <label>Jumlah <input id="nLum" type="number" min="0" max="6" step="1"></label>
+        <label>Lumen per lampu <input id="flux" type="number" min="100" max="10000" step="100"></label>
+        <label>Jenis <select id="lumType"></select></label>
+      </div>
+      <div class="row">
+        <label>Nyala jam <input id="onH" type="number" min="0" max="23"></label>
+        <label>Padam jam <input id="offH" type="number" min="0" max="23"></label>
+        <label>Malam (% nyala) <input id="night" type="number" min="0" max="100"></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Obat</legend>
+      <div class="row">
+        <label>Kantong infus <select id="covBag"></select></label>
+        <label>Spuit <select id="covSyr"></select></label>
+      </div>
+      <p class="hint">Opsional, dari data stabilitas yang Anda miliki: obat kehilangan
+        <input id="kLoss" type="number" min="0" max="99" step="0.1" placeholder="%" class="w5"> % kadar pada dosis
+        <input id="kDose" type="number" min="0" step="any" placeholder="dosis" class="w8">
+        <select id="kBasis"><option value="lux">lux·jam</option><option value="uv">W·jam/m² UV</option></select>.
+        Aplikasi ini tidak membawa data obat apa pun.</p>
+    </fieldset>
+    <div class="actions">
+      <label>Ketelitian <select id="mutu"><option value="1">Cepat</option><option value="2" selected>Sedang</option><option value="6">Teliti</option></select></label>
+      <button type="submit" id="go" class="primary">Hitung dosis</button>
+    </div>
+    <div class="progress" hidden><div class="bar"></div></div>
+  </form>
+
+  <section class="results" id="results" hidden>
+    <h2>Hasil</h2>
+    <table class="res">
+      <thead><tr><th></th><th>Kantong infus</th><th>Spuit</th></tr></thead>
+      <tbody id="resBody"></tbody>
+    </table>
+    <figure>
+      <svg id="chart" viewBox="0 0 720 260" role="img" aria-label="Iluminansi di dalam wadah sepanjang waktu"></svg>
+      <figcaption>Iluminansi skalar di dalam wadah (lux) per 15 menit. Arsiran = malam.</figcaption>
+    </figure>
+    <p class="note" id="resNote"></p>
+  </section>
+
+  <section class="about">
+    <h2>Cara kerjanya</h2>
+    <ol>
+      <li><b>Matahari.</b> Posisi dihitung dengan algoritma NOAA/Meeus (galat terhadap NREL SPA di bawah 0,02°).</li>
+      <li><b>Langit.</b> Spektrum langsung dan baur dari model SPCTRL2 (Bird dan Riordan, 1986), sebaran arahnya dari langit cerah standar CIE tipe 12. Kaca dihitung dengan transmisi spektral dan Fresnel menurut sudut datang.</li>
+      <li><b>Ruangan.</b> Path tracer spektral 12 pita di GPU (WebGL2): sampling langsung ke lampu dan matahari, pantulan difus berpola cosinus, russian roulette. Pantulan cat putih rendah di UV, jadi UV yang sampai ke obat hampir seluruhnya datang lurus dari jendela.</li>
+      <li><b>Dosis.</b> Yang diukur adalah iradiansi skalar (cahaya dari segala arah ke wadah berbentuk bola kecil), dikali transmisi wadah, lalu dijumlahkan sepanjang infus.</li>
+    </ol>
+    <p>Batasan: hanya langit cerah (hari berawan memberi dosis lebih kecil, jadi hasil ini batas atas untuk cahaya siang). Nilai pantulan dan transmisi bahan adalah angka khas, bukan hasil ukur produk tertentu. Ini alat bantu perencanaan dan edukasi, bukan pengganti data stabilitas dari produsen atau apoteker.</p>
+    <details>
+      <summary>Uji validasi di GPU Anda</summary>
+      <p>Menjalankan kasus yang jawabannya diketahui pasti, langsung di kartu grafis perangkat ini.</p>
+      <button type="button" id="runVal">Jalankan uji</button>
+      <pre id="valOut" class="mono small"></pre>
+    </details>
+  </section>
+</main>
+
+<footer class="foot">
+  <span>Kode sumber: <a href="https://github.com/naenalie/dosis-cahaya">github.com/naenalie/dosis-cahaya</a></span>
+</footer>
+
+<a class="wm" href="https://github.com/naenalie" aria-label="naenalie">
+<svg viewBox="0 0 64 64" width="28" height="28" aria-hidden="true">
+  <g stroke="#2b2b33" stroke-width="2.5" stroke-linejoin="round">
+    <circle class="k-ear" cx="13" cy="22" r="11"/><circle class="k-ear" cx="51" cy="22" r="11"/>
+    <circle class="k-ear-in" cx="14" cy="23" r="5.5" stroke="none"/><circle class="k-ear-in" cx="50" cy="23" r="5.5" stroke="none"/>
+    <ellipse class="k-head" cx="32" cy="36" rx="20" ry="18"/>
+  </g>
+  <ellipse class="k-nose" cx="32" cy="38" rx="6" ry="7.5"/>
+  <ellipse cx="30" cy="35" rx="1.6" ry="2.2" fill="#fff" opacity=".7"/>
+  <circle class="k-eye" cx="22.5" cy="33" r="2.4"/><circle class="k-eye" cx="41.5" cy="33" r="2.4"/>
+  <ellipse class="k-cheek" cx="19" cy="41" rx="3.4" ry="2.2" opacity=".75"/><ellipse class="k-cheek" cx="45" cy="41" rx="3.4" ry="2.2" opacity=".75"/>
+  <path d="M29 47.5q3 2.4 6 0" fill="none" stroke="#2b2b33" stroke-width="2" stroke-linecap="round"/>
+</svg><span>naenalie</span></a>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

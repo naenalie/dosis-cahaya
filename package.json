@@ -1,0 +1,12 @@
+{
+  "name": "dosis-cahaya",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Spectral path tracer for the light dose reaching IV bags and syringes in a hospital ward",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "case-study": "node tools/case_study.mjs"
+  },
+  "license": "MIT"
+}
