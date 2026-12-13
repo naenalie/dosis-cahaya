@@ -57,9 +57,36 @@ let gt = null;
 try { gt = new GLTracer(cv); }
 catch (e) { $('glMsg').hidden = false; $('glMsg').textContent = 'WebGL2 dengan tekstur float tidak tersedia di perangkat ini (' + e.message + '). Perhitungan dosis memakai CPU dan lebih lambat; gambar ruangan tidak ditampilkan.'; }
 
+// The GPU result is only used after it reproduces known answers on this very device.
+let selfCheck = null;
+function gpuSelfCheck() {
+  const lines = []; let ok = true;
+  const f = furnaceScene(0.5, 1); gt.setScene(f.sc); gt.setLight(null, 0);
+  const ef = gt.fluence([2, 1.4, 3], 2)[6] / f.expected - 1; ok = ok && Math.abs(ef) < 0.03;
+  lines.push(`Ruang tertutup: galat ${(100 * ef).toFixed(2)} %`);
+  const p = panelScene(1); gt.setScene(p.sc); gt.setLight(null, 1);
+  const pos = [2, 1.0, 0.8], ep = gt.fluence(pos, 2)[6] / p.expectedAt(pos) - 1; ok = ok && Math.abs(ep) < 0.03;
+  lines.push(`Panel lampu: galat ${(100 * ep).toFixed(2)} %`);
+  const c = readCfg(), s2 = buildScene(c.scene), ms = c.startMs + 6.5 * 3600e3, sun = sunPosition(ms, c.lat, c.lon);
+  const day = daylightState({ sun, aod: c.aod, doy: dayOfYear(ms), wallAz: c.wallAz, glassT: c.glassT, ground: c.ground, curtainTau: 0 });
+  gt.setScene(s2); gt.setLight(day, 1);
+  const Eg = gt.fluence(s2.sensors.kantong.pos, 2), Ec = fluenceRate(s2, day, 1, s2.sensors.kantong.pos, 4000, 77);
+  const el = lux(Eg) / lux(Ec) - 1, eu = nearUV(Eg) / nearUV(Ec) - 1; ok = ok && Math.abs(el) < 0.06 && Math.abs(eu) < 0.06;
+  lines.push(`Ruang rawat siang, GPU dibanding CPU: cahaya tampak ${(100 * el).toFixed(2)} %, UV ${(100 * eu).toFixed(2)} %`);
+  return { ok, lines };
+}
+if (gt) {
+  try { selfCheck = gpuSelfCheck(); } catch (e) { selfCheck = { ok: false, lines: ['Galat: ' + e.message] }; }
+  if (!selfCheck.ok) {
+    gt = null; $('glMsg').hidden = false;
+    $('glMsg').textContent = 'GPU perangkat ini tidak lolos uji mandiri (' + selfCheck.lines.join('; ') + '). Perhitungan memakai CPU.';
+  }
+}
+window.__selfCheck = selfCheck;
+
 let sc = null, cfg = null, view = 0, busy = false, exposure = 1 / 300, uvMax = 0.05;
-let yaw = -0.35, pitch = -0.12;
-const eyeOf = s => [s.W - 0.35, 1.62, s.D - 0.25];
+let yaw = -0.30, pitch = -0.14;
+const eyeOf = s => [s.W - 1.35, 1.62, s.D - 0.12];
 
 function viewMs() { return cfg.startMs + (+$('tView').value) * 15 * 60e3; }
 function dayAt(ms) {
@@ -157,9 +184,9 @@ function show(res, secs) {
 
 // --- validation on this GPU ---
 $('runVal').addEventListener('click', async () => {
-  const out = $('valOut'); if (!gt) { out.textContent = 'Butuh WebGL2.'; return; }
+  const out = $('valOut'); if (!gt) { out.textContent = 'GPU tidak dipakai di perangkat ini' + (selfCheck ? ' (' + selfCheck.lines.join('; ') + ')' : '') + '.'; return; }
   busy = true; out.textContent = 'Menjalankan...'; await new Promise(r => setTimeout(r, 30));
-  const lines = [`GPU: ${gt.renderer}`];
+  const lines = [`GPU: ${gt.renderer}`, 'Uji mandiri saat halaman dibuka: ' + (selfCheck ? selfCheck.lines.join('; ') : '-')];
   const f = furnaceScene(0.5, 1); gt.setScene(f.sc); gt.setLight(null, 0);
   const Ef = gt.fluence([2, 1.4, 3], 8)[6];
   lines.push(`Ruang tertutup (pantulan 0,5): ${Ef.toFixed(4)} vs ${f.expected.toFixed(4)}, galat ${(100 * (Ef / f.expected - 1)).toFixed(3)} %`);

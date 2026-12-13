@@ -178,3 +178,31 @@ export function fluenceRate(sc, day, lumScale, pos, nPaths, seed = 1) {
   }
   return E;
 }
+
+// One camera sample: radiance (12 bands) seen along d from o, lamps visible directly.
+export function cameraRadiance(sc, day, lumScale, o, d, r) {
+  const acc = new Array(NB).fill(0);
+  const h = intersect(sc, o, d);
+  if (h.kind === 'lum') for (let b = 0; b < NB; b++) acc[b] += lumScale * sc.lums[h.lum].Le[b];
+  tracePath(sc, day, lumScale, o, d, r, acc);
+  return acc;
+}
+
+// Camera basis shared by the CPU preview and the GPU view (yaw 0 looks at the window, -z).
+export function cameraRay(eye, yaw, pitch, fov, u, v, aspect) {
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const f = [sy * cp, sp, -cy * cp], rt = [cy, 0, sy];
+  const up = [rt[1] * f[2] - rt[2] * f[1], rt[2] * f[0] - rt[0] * f[2], rt[0] * f[1] - rt[1] * f[0]];
+  const t = Math.tan(fov / 2), x = u * aspect * t, y = v * t;
+  const d = [rt[0] * x + up[0] * y + f[0], rt[1] * x + up[1] * y + f[1], rt[2] * x + up[2] * y + f[2]];
+  const l = Math.hypot(...d); return [d[0] / l, d[1] / l, d[2] / l];
+}
+
+// XYZ (from band radiance) -> display sRGB bytes, same tone curve as the GPU display shader.
+export function toDisplay(X, Y, Z, exposure) {
+  const s = 683 * exposure; X *= s; Y *= s; Z *= s;
+  let r = 3.2406 * X - 1.5372 * Y - 0.4986 * Z, g = -0.9689 * X + 1.8758 * Y + 0.0415 * Z, b = 0.0557 * X - 0.2040 * Y + 1.0570 * Z;
+  const k = 1 / (1 + Math.max(Y, 1e-6));
+  const enc = c => { c = Math.min(1, Math.max(0, c * k)); return Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055)); };
+  return [enc(r), enc(g), enc(b)];
+}

@@ -69,8 +69,8 @@ bool visible(vec3 p, vec3 q){ vec3 v=q-p; float l=length(v); Hit h=scene(p,v/l);
 bool sunVis(vec3 p){ if(uSunDir.z>=0.0) return false; Hit h=scene(p,uSunDir); return h.kind==1; }
 
 float glassAng(float c){ float n=1.52; c=clamp(c,1e-4,1.0); float s=sqrt(max(0.0,1.0-c*c))/n, ct=sqrt(1.0-s*s);
-  float rs=pow((c-n*ct)/(c+n*ct),2.0), rp=pow((ct-n*c)/(ct+n*c),2.0); float R=0.5*(rs+rp), R0=pow((n-1.0)/(n+1.0),2.0);
-  return pow((1.0-R)/(1.0-R0),2.0); }
+  float a=(c-n*ct)/(c+n*ct), b=(ct-n*c)/(ct+n*c); float R=0.5*(a*a+b*b), r0=(n-1.0)/(n+1.0), R0=r0*r0;
+  float g=(1.0-R)/(1.0-R0); return g*g; }
 float cie(float y, float cg){ float cz=max(y,0.01); float g=acos(clamp(cg,-1.0,1.0));
   return (1.0-exp(-0.32/cz))*(1.0+10.0*(exp(-3.0*g)-exp(-3.0*PI/2.0))+0.45*cg*cg); }
 S windowRad(vec3 d){
